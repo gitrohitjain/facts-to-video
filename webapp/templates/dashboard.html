@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · facts-to-video{% endblock %}
+{% block breadcrumbs %}Dashboard{% endblock %}
+{% block content %}
+
+<div class="flex items-end justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-semibold text-white">Dashboard</h1>
+    <p class="text-sm text-ink-400 mt-1">Article-to-video pipeline at a glance.</p>
+  </div>
+  <form method="post" action="/articles/new" class="flex gap-2">
+    <input name="url" required type="url" placeholder="https://www.livescience.com/..."
+           class="w-96 px-3 py-2 rounded-md bg-ink-800 border border-ink-700 text-sm text-white placeholder-ink-400 focus:outline-none focus:ring-1 focus:ring-accent-500">
+    <button class="px-4 py-2 bg-accent-500 hover:bg-accent-600 transition-colors text-white text-sm rounded-md font-medium">
+      New from URL
+    </button>
+  </form>
+</div>
+
+<!-- Stat cards -->
+<div class="grid grid-cols-4 gap-4 mb-8">
+  {% for k, label, value in [
+        ('total','Discovered',counts.total),
+        ('in_pipeline','In pipeline',counts.in_pipeline),
+        ('done','Videos done',counts.done),
+        ('pending','Not started',counts.pending)] %}
+    <div class="bg-ink-900 border border-ink-700 rounded-lg p-5">
+      <div class="text-xs text-ink-400 uppercase tracking-wider">{{ label }}</div>
+      <div class="text-3xl text-white font-semibold mt-1">{{ value }}</div>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-3 gap-6">
+  <!-- Recent articles -->
+  <section class="col-span-2 bg-ink-900 border border-ink-700 rounded-lg">
+    <header class="px-5 py-3 border-b border-ink-700 flex items-center justify-between">
+      <h2 class="text-sm font-semibold text-white">Recent activity</h2>
+      <a href="/articles" class="text-xs text-ink-400 hover:text-white">View all →</a>
+    </header>
+    <div class="divide-y divide-ink-700">
+      {% for a in recent_articles %}
+        <a href="/articles/{{ a.id }}" class="block px-5 py-3 hover:bg-ink-800 transition-colors">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="text-sm text-white truncate">{{ a.title or a.url }}</div>
+              <div class="text-xs text-ink-400 mt-0.5 truncate">{{ a.url }}</div>
+            </div>
+            <div class="flex gap-1 shrink-0">
+              {% for stage, ts in [('F',a.fetched_at),('S',a.scripted_at),('I',a.images_at),('V',a.assembled_at)] %}
+                <span class="w-6 h-6 text-[10px] flex items-center justify-center rounded
+                  {% if ts %}bg-emerald-500/15 text-emerald-400 border border-emerald-500/30
+                  {% else %}bg-ink-800 text-ink-400 border border-ink-700{% endif %}">{{ stage }}</span>
+              {% endfor %}
+            </div>
+          </div>
+        </a>
+      {% else %}
+        <div class="px-5 py-10 text-center text-sm text-ink-400">
+          No articles yet. Use <a href="/crawl" class="text-accent-500 hover:underline">Crawler</a> or add one above.
+        </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- Recent jobs -->
+  <section class="bg-ink-900 border border-ink-700 rounded-lg">
+    <header class="px-5 py-3 border-b border-ink-700">
+      <h2 class="text-sm font-semibold text-white">Recent jobs</h2>
+    </header>
+    <div class="divide-y divide-ink-700">
+      {% for j in recent_jobs %}
+        <div class="px-5 py-3 text-sm">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-white truncate">{{ j.kind }}</span>
+            {% include 'partials/status_pill.html' %}
+          </div>
+          <div class="text-xs text-ink-400 mt-0.5 truncate">{{ j.label }}</div>
+        </div>
+      {% else %}
+        <div class="px-5 py-8 text-center text-sm text-ink-400">No jobs yet.</div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+{% endblock %}

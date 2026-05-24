@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Secrets
+.env
+.youtube_token.json
+
+# Generated media & binaries
+*.mp4
+*.so
+*.png
+*.jpg
+*.srt
+*.mp3
+*.json

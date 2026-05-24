@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Articles · facts-to-video{% endblock %}
+{% block breadcrumbs %}<a href="/" class="hover:text-white">Dashboard</a> / Articles{% endblock %}
+{% block content %}
+
+<div class="flex items-center justify-between mb-5">
+  <h1 class="text-2xl font-semibold text-white">Articles</h1>
+  <form method="post" action="/articles/new" class="flex gap-2">
+    <input name="url" required type="url" placeholder="Add a single URL…"
+           class="w-80 px-3 py-2 rounded-md bg-ink-800 border border-ink-700 text-sm text-white placeholder-ink-400 focus:outline-none focus:ring-1 focus:ring-accent-500">
+    <button class="px-4 py-2 bg-accent-500 hover:bg-accent-600 transition-colors text-white text-sm rounded-md font-medium">Add</button>
+  </form>
+</div>
+
+<form method="get" class="flex flex-wrap items-center gap-2 mb-4">
+  <!-- Status filter pills -->
+  <div class="flex bg-ink-900 border border-ink-700 rounded-md overflow-hidden">
+    {% for v, label in [('all','All'),('untouched','Untouched'),('in_progress','In progress'),('done','Done'),('uploaded','Uploaded'),('failed','Failed')] %}
+      <button name="status" value="{{ v }}"
+              class="px-3 py-1.5 text-sm whitespace-nowrap
+              {% if status == v %}bg-ink-700 text-white{% else %}text-ink-300 hover:bg-ink-800{% endif %}">{{ label }}</button>
+    {% endfor %}
+  </div>
+
+  <!-- Search -->
+  <input type="text" name="q" value="{{ q }}" placeholder="Search title or URL…"
+         class="flex-1 min-w-[200px] px-3 py-2 rounded-md bg-ink-900 border border-ink-700 text-sm text-white placeholder-ink-400 focus:outline-none focus:ring-1 focus:ring-accent-500">
+
+  <!-- Sort dropdown -->
+  <label class="flex items-center gap-2 text-sm text-ink-400">
+    <span>Sort:</span>
+    <select name="sort" onchange="this.form.submit()"
+            class="px-3 py-2 rounded-md bg-ink-900 border border-ink-700 text-sm text-white focus:outline-none focus:ring-1 focus:ring-accent-500">
+      {% for key, label in sort_options %}
+        <option value="{{ key }}" {% if sort == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  <button class="px-3 py-2 bg-ink-800 hover:bg-ink-700 text-ink-200 text-sm rounded-md border border-ink-700">Apply</button>
+</form>
+
+<div class="bg-ink-900 border border-ink-700 rounded-lg overflow-hidden">
+  <table class="w-full text-sm">
+    <thead class="bg-ink-800/50 text-ink-400 uppercase text-xs tracking-wider">
+      <tr>
+        <th class="px-4 py-2 text-left">Article</th>
+        <th class="px-4 py-2 text-left whitespace-nowrap">Published</th>
+        <th class="px-4 py-2 text-left">Pipeline</th>
+        <th class="px-4 py-2 text-left whitespace-nowrap">Last activity</th>
+        <th class="px-4 py-2 text-left whitespace-nowrap">Uploaded</th>
+        <th class="px-4 py-2"></th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-ink-700">
+      {% for r in rows %}
+      {% set has_failure = r.last_failure_at and not r.assembled_at %}
+      <tr class="hover:bg-ink-800/40 transition-colors {% if has_failure %}bg-rose-500/[0.03]{% endif %}">
+        <td class="px-4 py-3 min-w-0">
+          <a href="/articles/{{ r.id }}" class="block">
+            <div class="flex items-center gap-2">
+              <div class="text-white truncate max-w-xl">{{ r.title or r.url }}</div>
+              {% if r.youtube_url %}
+                <span title="Uploaded to YouTube" class="shrink-0 text-rose-400">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 inline" fill="currentColor" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+                </span>
+              {% endif %}
+              {% if has_failure %}
+                <span title="{{ r.last_failed_stage }} failed" class="shrink-0 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                  {{ r.last_failed_stage }} fail
+                </span>
+              {% endif %}
+            </div>
+            <div class="text-xs text-ink-400 truncate max-w-xl">{{ r.url }}</div>
+          </a>
+        </td>
+        <td class="px-4 py-3 text-ink-300 whitespace-nowrap">{{ r.published_date or '—' }}</td>
+        <td class="px-4 py-3">
+          <div class="flex gap-1">
+            {% for label, ts in [('F',r.fetched_at),('S',r.scripted_at),('I',r.images_at),('V',r.voiced_at),('O',r.opener_at),('A',r.assembled_at),('T',r.thumbnail_at),('U',r.uploaded_at)] %}
+              <span title="{{ label }} {{ ts or 'not yet' }}"
+                    class="w-6 h-6 text-[10px] flex items-center justify-center rounded
+                    {% if ts %}bg-emerald-500/15 text-emerald-400 border border-emerald-500/30
+                    {% else %}bg-ink-800 text-ink-400 border border-ink-700{% endif %}">{{ label }}</span>
+            {% endfor %}
+            {% if r.image_count %}<span class="text-xs text-ink-400 ml-2 self-center">{{ r.image_count }} imgs</span>{% endif %}
+          </div>
+        </td>
+        <td class="px-4 py-3 text-ink-300 whitespace-nowrap text-xs">
+          {{ (r.updated_at or r.discovered_at)|local("%Y-%m-%d %H:%M") if (r.updated_at or r.discovered_at) else '—' }}
+        </td>
+        <td class="px-4 py-3 whitespace-nowrap text-xs">
+          {% if r.uploaded_at %}
+            <a href="{{ r.youtube_url }}" target="_blank" class="text-accent-500 hover:underline">
+              {{ r.uploaded_at|local("%m-%d %H:%M") }}
+            </a>
+          {% else %}
+            <span class="text-ink-500">—</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-3 text-right">
+          <a href="/articles/{{ r.id }}" class="text-accent-500 hover:text-accent-600 text-sm">Open →</a>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="px-4 py-10 text-center text-ink-400">No articles match.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="mt-3 text-xs text-ink-400 text-right">
+  Showing up to 200 rows · sorted by <span class="text-ink-300">{{ sort_options|selectattr('0','equalto',sort)|map(attribute='1')|first }}</span>
+</div>
+
+{% endblock %}

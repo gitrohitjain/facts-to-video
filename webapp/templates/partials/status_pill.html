@@ -1,0 +1,9 @@
+{# Expects: j (Job) #}
+{% set st = j.status %}
+<span class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full border
+  {% if st == 'done' %}bg-emerald-500/10 text-emerald-400 border-emerald-500/30
+  {% elif st == 'running' %}bg-sky-500/10 text-sky-400 border-sky-500/30
+  {% elif st == 'failed' %}bg-rose-500/10 text-rose-400 border-rose-500/30
+  {% else %}bg-ink-700/40 text-ink-300 border-ink-600{% endif %}">
+  {{ st }}
+</span>

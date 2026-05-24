@@ -1,0 +1,377 @@
+{% extends "base.html" %}
+{% block title %}{{ article.title or article.url }} · facts-to-video{% endblock %}
+{% block breadcrumbs %}<a href="/" class="hover:text-white">Dashboard</a> / <a href="/articles" class="hover:text-white">Articles</a> / <span class="text-white truncate">{{ slug or article.id }}</span>{% endblock %}
+
+{% block content %}
+<div class="flex items-start justify-between gap-4 mb-6">
+  <div class="min-w-0">
+    <h1 class="text-2xl font-semibold text-white">{{ article.title or 'Untitled' }}</h1>
+    <a href="{{ article.url }}" target="_blank" class="text-sm text-ink-400 hover:text-accent-500 break-all">{{ article.url }}</a>
+    <div class="text-xs text-ink-400 mt-1">
+      Published {{ article.published_date or '—' }} · id {{ article.id }} · slug <code class="text-ink-300">{{ slug or '—' }}</code>
+    </div>
+  </div>
+</div>
+
+<!-- Failure banner: appears when any stage is in 'failed' state -->
+{% if failed_stages %}
+<section class="mb-6 bg-rose-500/10 border border-rose-500/30 rounded-lg p-4 flex items-start gap-3">
+  <svg class="w-5 h-5 text-rose-400 mt-0.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86l-8.18 14.14A2 2 0 003.84 21h16.32a2 2 0 001.73-2.99L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+  <div class="flex-1 min-w-0">
+    <div class="text-sm font-semibold text-rose-300">
+      {{ failed_stages|length }} stage{{ '' if failed_stages|length == 1 else 's' }} failed: {{ failed_stages|join(', ') }}
+    </div>
+    <div class="text-xs text-rose-300/80 mt-0.5">
+      Open the affected card below to see the error. Fix the issue, then re-run only the failed (and downstream) stages.
+    </div>
+  </div>
+  <form method="post" action="/articles/{{ article.id }}/run" x-data class="shrink-0">
+    <input type="hidden" name="stages" value="{{ failed_stages|join(',') }}">
+    <button class="px-3 py-1.5 text-xs rounded-md bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200">
+      Retry failed
+    </button>
+  </form>
+</section>
+{% endif %}
+
+<!-- Pipeline stages grid -->
+<section class="mb-6" id="stages"
+         hx-get="/articles/{{ article.id }}/stages"
+         hx-trigger="every 3s"
+         hx-swap="innerHTML">
+  {% include "partials/stage_grid.html" %}
+</section>
+
+<!-- Run controls -->
+<section class="bg-ink-900 border border-ink-700 rounded-lg p-5 mb-8">
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="text-sm font-semibold text-white">Run pipeline</h2>
+    <p class="text-xs text-ink-400">
+      Stages run in order and stop on first error · <code class="text-ink-300">upload</code> only runs after a clean <code class="text-ink-300">assemble</code>
+    </p>
+  </div>
+
+  {# IMPORTANT: outer attribute uses single quotes so the JSON's double quotes
+     don't break HTML parsing. Jinja's `tojson` escapes single quotes already. #}
+  <form method="post" action="/articles/{{ article.id }}/run"
+        class="flex flex-wrap items-center gap-3"
+        x-data='{
+          "all": {{ all_stages|tojson }},
+          "missing": {{ missing_stages|tojson }},
+          "selected": {{ (missing_stages or all_stages)|tojson }}
+        }'>
+    <div class="flex flex-wrap gap-2">
+      {% for s in all_stages %}
+        <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-ink-800 border border-ink-700 cursor-pointer text-sm hover:bg-ink-700 transition-colors"
+               :class="selected.includes('{{ s }}') ? 'ring-1 ring-accent-500 bg-ink-700' : ''">
+          <input type="checkbox" value="{{ s }}" x-model="selected" class="accent-accent-500">
+          <span class="text-white">{{ s }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <input type="hidden" name="stages" :value="selected.join(',')">
+    <div class="flex items-center gap-3 ml-auto">
+      <div class="flex gap-3 text-xs">
+        <button type="button" @click="selected = [...all]" class="text-ink-400 hover:text-white">all</button>
+        <button type="button" @click="selected = []" class="text-ink-400 hover:text-white">none</button>
+        <button type="button" @click="selected = [...missing]"
+                class="text-ink-400 hover:text-white"
+                :class="missing.length === 0 ? 'opacity-40 cursor-not-allowed' : ''"
+                :disabled="missing.length === 0"
+                title="Select stages not yet completed">missing ({{ missing_stages|length }})</button>
+      </div>
+      <button class="px-4 py-2 bg-accent-500 hover:bg-accent-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm rounded-md font-medium"
+              :disabled="selected.length==0">Run selected</button>
+    </div>
+  </form>
+</section>
+
+<!-- Active job panel (poll while running) -->
+{% if jobs %}
+  {% set active_job = (jobs|selectattr('status','in',['queued','running'])|list)|first %}
+  {% if active_job %}
+    <section id="active-job" hx-get="/jobs/{{ active_job.id }}" hx-trigger="every 2s" hx-swap="outerHTML"
+             class="mb-8">
+      {% set job = active_job %}{% include "partials/job_panel.html" %}
+    </section>
+  {% endif %}
+{% endif %}
+
+<!-- Tabbed content -->
+<div x-data="{tab: 'final'}" class="mb-8">
+  <div class="border-b border-ink-700 mb-4 flex gap-1 overflow-x-auto">
+    {% for t, label in [('final','Final Video'),('thumbnail','Thumbnail'),('script','Script'),('images','Images'),('audio','Audio + Captions'),('opener','Opener'),('markdown','Markdown'),('links','Links')] %}
+      <button type="button" @click="tab='{{ t }}'"
+              :class="tab==='{{ t }}' ? 'border-accent-500 text-white' : 'border-transparent text-ink-400 hover:text-white'"
+              class="px-3 py-2 text-sm border-b-2 -mb-px transition-colors whitespace-nowrap">{{ label }}</button>
+    {% endfor %}
+  </div>
+
+  <!-- FINAL -->
+  <div x-show="tab==='final'" x-cloak>
+    {% if has_final %}
+      <div class="flex justify-center">
+        <video controls class="rounded-lg border border-ink-700 max-h-[80vh]" src="/data/articles/{{ slug }}/final.mp4?v={{ versions.final }}"></video>
+      </div>
+      <div class="mt-3 text-center text-sm text-ink-400">
+        <a href="/data/articles/{{ slug }}/final.mp4?v={{ versions.final }}" download class="hover:text-accent-500">Download final.mp4</a>
+      </div>
+
+      {% if has_thumbnail %}
+      <div class="mt-6 bg-ink-900 border border-ink-700 rounded-lg p-5">
+        <div class="flex items-start gap-4">
+          <img src="/data/articles/{{ slug }}/thumbnail.jpg?v={{ versions.thumbnail }}"
+               class="w-32 rounded-md border border-ink-700 shrink-0" alt="Thumbnail preview">
+          <div class="flex-1 min-w-0">
+            <div class="text-xs text-ink-400 uppercase tracking-wider mb-1">Thumbnail</div>
+            <div class="text-sm text-white">This image will show as the YouTube Short cover.</div>
+            <div class="text-xs text-ink-400 mt-1">Open the Thumbnail tab to view full size or regenerate.</div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- YouTube panel -->
+      <div class="mt-6 bg-ink-900 border border-ink-700 rounded-lg p-5">
+        {% if state and state.youtube_url %}
+          {% set watch_url = "https://www.youtube.com/watch?v=" ~ state.youtube_video_id %}
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs text-ink-400 uppercase tracking-wider mb-1">YouTube Short · uploaded {{ state.uploaded_at|local }}</div>
+              <div class="space-y-1.5 mt-2">
+                <div class="flex items-baseline gap-2 text-sm">
+                  <span class="text-ink-400 w-16 shrink-0">Shorts:</span>
+                  <a href="{{ state.youtube_url }}" target="_blank"
+                     class="text-accent-500 hover:underline break-all">{{ state.youtube_url }}</a>
+                </div>
+                <div class="flex items-baseline gap-2 text-sm">
+                  <span class="text-ink-400 w-16 shrink-0">Watch:</span>
+                  <a href="{{ watch_url }}" target="_blank"
+                     class="text-accent-500 hover:underline break-all">{{ watch_url }}</a>
+                </div>
+              </div>
+              <details class="mt-3 text-xs text-ink-400">
+                <summary class="cursor-pointer hover:text-ink-200 select-none">Why is my thumbnail not showing in the Shorts feed?</summary>
+                <p class="mt-2 leading-relaxed">
+                  YouTube intentionally hides custom thumbnails in the vertical Shorts feed
+                  (<code>/shorts/&lt;id&gt;</code>) — it picks a frame from the video instead.
+                  Your custom thumbnail <strong>does</strong> appear in search results, on your
+                  channel page (Shorts tab on desktop), in YouTube Studio, and on the standard
+                  <strong>Watch URL</strong> above. This is by design, not a bug or a verification issue.
+                </p>
+              </details>
+            </div>
+            <form method="post" action="/articles/{{ article.id }}/upload" class="shrink-0">
+              <button class="px-3 py-2 text-xs rounded-md bg-ink-800 hover:bg-ink-700 border border-ink-700 text-white">
+                Re-upload
+              </button>
+            </form>
+          </div>
+        {% else %}
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <div class="text-sm font-semibold text-white">Upload to YouTube Shorts</div>
+              <div class="text-xs text-ink-400 mt-1">
+                {% if yt_auto %}Auto-upload is ON — runs after each assemble.{% else %}Auto-upload is OFF — click to upload manually.{% endif %}
+                {% if not yt_connected %}<span class="text-rose-400">YouTube not connected.</span>{% endif %}
+              </div>
+              {% if state and state.upload_error %}
+                <div class="text-xs text-rose-400 mt-1">last error: {{ state.upload_error }}</div>
+              {% endif %}
+            </div>
+            {% if yt_connected %}
+              <form method="post" action="/articles/{{ article.id }}/upload">
+                <button class="px-4 py-2 rounded-md bg-accent-500 hover:bg-accent-600 text-white text-sm font-medium inline-flex items-center gap-2">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+                  Upload to YouTube
+                </button>
+              </form>
+            {% else %}
+              <a href="/auth/youtube"
+                 class="px-4 py-2 rounded-md bg-ink-800 hover:bg-ink-700 border border-ink-700 text-white text-sm font-medium">
+                Connect YouTube →
+              </a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No final video yet. Run the <code>assemble</code> stage.</div>
+    {% endif %}
+  </div>
+
+  <!-- THUMBNAIL -->
+  <div x-show="tab==='thumbnail'" x-cloak>
+    {% if has_thumbnail %}
+      <div class="flex justify-center">
+        <img src="/data/articles/{{ slug }}/thumbnail.jpg?v={{ versions.thumbnail }}"
+             class="rounded-lg border border-ink-700 max-h-[80vh]" alt="Thumbnail">
+      </div>
+      <div class="mt-3 flex justify-center gap-4 text-sm text-ink-400">
+        <a href="/data/articles/{{ slug }}/thumbnail.jpg?v={{ versions.thumbnail }}" download
+           class="hover:text-accent-500">Download thumbnail.jpg</a>
+        <form method="post" action="/articles/{{ article.id }}/run" class="inline">
+          <input type="hidden" name="stages" value="thumbnail">
+          <button class="text-accent-500 hover:text-accent-600">↻ regenerate</button>
+        </form>
+      </div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">
+        {% if generate_thumbnail %}
+          No thumbnail yet. Run the <code>thumbnail</code> stage (or click
+          <em>assemble</em> in Run Pipeline — thumbnail is auto-appended).
+        {% else %}
+          Auto-thumbnail is <strong class="text-ink-300">OFF</strong> via <code>GENERATE_THUMBNAIL=false</code>.
+          Check the <code>thumbnail</code> box in Run Pipeline to generate one manually,
+          or leave it off and the upload will use a frame picked by YouTube.
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- SCRIPT -->
+  <div x-show="tab==='script'" x-cloak>
+    {% if script_json %}
+      <div class="bg-ink-900 border border-ink-700 rounded-lg p-5 mb-4">
+        <div class="text-xs text-ink-400 uppercase tracking-wider mb-2">Hook · {{ script_json.hook.duration_s }}s</div>
+        <div class="text-lg text-white">{{ script_json.hook.text }}</div>
+        <div class="text-xs text-ink-400 mt-3"><span class="text-ink-300">Video prompt:</span> {{ script_json.hook.video_prompt }}</div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {% for s in script_json.scenes %}
+        <div class="bg-ink-900 border border-ink-700 rounded-lg p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs text-ink-400">Scene {{ loop.index }}</span>
+            <span class="text-xs text-ink-300">{{ s.duration_s }}s</span>
+          </div>
+          <div class="text-sm text-white mb-2">{{ s.narration }}</div>
+          <div class="text-xs text-accent-500 mb-1">Caption: <span class="text-ink-300">{{ s.caption }}</span></div>
+          <details class="text-xs text-ink-400">
+            <summary class="cursor-pointer hover:text-white">Image prompt</summary>
+            <p class="mt-1">{{ s.image_prompt }}</p>
+          </details>
+        </div>
+      {% endfor %}
+      </div>
+      <div class="mt-3 text-xs text-ink-400">Total runtime: {{ script_json.total_duration_s }}s</div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No script yet. Run the <code>script</code> stage.</div>
+    {% endif %}
+  </div>
+
+  <!-- IMAGES -->
+  <div x-show="tab==='images'" x-cloak>
+    {% if images %}
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        {% for img in images %}
+          {% set i = loop.index %}
+          <div class="bg-ink-900 border border-ink-700 rounded-lg overflow-hidden">
+            <img src="/data/articles/{{ slug }}/images/{{ img }}?v={{ image_versions[img] }}" class="w-full aspect-[9/16] object-cover">
+            <div class="p-3 flex items-center justify-between">
+              <span class="text-xs text-ink-400">scene {{ i }}</span>
+              <form method="post" action="/articles/{{ article.id }}/images/{{ i }}/regen">
+                <button class="text-xs text-accent-500 hover:text-accent-600">↻ regenerate</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No images yet. Run the <code>images</code> stage.</div>
+    {% endif %}
+  </div>
+
+  <!-- AUDIO -->
+  <div x-show="tab==='audio'" x-cloak>
+    {% if has_audio %}
+      <div class="bg-ink-900 border border-ink-700 rounded-lg p-5">
+        <audio controls class="w-full mb-4" src="/data/articles/{{ slug }}/audio/voiceover.mp3?v={{ versions.audio }}"></audio>
+        {% if state.captions_path %}
+          <details>
+            <summary class="text-sm text-ink-300 cursor-pointer hover:text-white">View captions (SRT)</summary>
+            <pre class="mt-2 text-xs text-ink-300 bg-ink-800 border border-ink-700 rounded p-3 overflow-x-auto whitespace-pre-wrap">{{ state.captions_path|read_file }}</pre>
+          </details>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No audio yet. Run the <code>voice</code> stage.</div>
+    {% endif %}
+  </div>
+
+  <!-- OPENER -->
+  <div x-show="tab==='opener'" x-cloak>
+    {% if has_opener %}
+      <div class="flex justify-center">
+        <video controls class="rounded-lg border border-ink-700 max-h-[70vh]" src="/data/articles/{{ slug }}/opener/opener.mp4?v={{ versions.opener }}"></video>
+      </div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No opener yet. Run the <code>opener</code> stage.</div>
+    {% endif %}
+  </div>
+
+  <!-- MARKDOWN -->
+  <div x-show="tab==='markdown'" x-cloak>
+    {% if md_text %}
+      <pre class="bg-ink-900 border border-ink-700 rounded-lg p-5 text-sm text-ink-200 whitespace-pre-wrap leading-relaxed">{{ md_text }}</pre>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No markdown yet. Run the <code>fetch</code> stage.</div>
+    {% endif %}
+  </div>
+
+  <!-- LINKS -->
+  <div x-show="tab==='links'" x-cloak>
+    {% if links %}
+      <div class="bg-ink-900 border border-ink-700 rounded-lg overflow-hidden">
+        <table class="w-full text-sm">
+          <thead class="bg-ink-800/50 text-ink-400 uppercase text-xs tracking-wider">
+            <tr>
+              <th class="px-4 py-2 text-left">Anchor</th>
+              <th class="px-4 py-2 text-left">URL</th>
+              <th class="px-4 py-2 text-left">Used</th>
+              <th class="px-4 py-2 text-left">Reason / Summary</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-ink-700">
+            {% for l in links %}
+            <tr>
+              <td class="px-4 py-2 text-white whitespace-nowrap">{{ l.anchor_text }}</td>
+              <td class="px-4 py-2"><a href="{{ l.url }}" target="_blank" class="text-accent-500 hover:underline text-xs break-all">{{ l.url }}</a></td>
+              <td class="px-4 py-2">
+                {% if l.is_used %}<span class="text-emerald-400 text-xs">kept</span>
+                {% else %}<span class="text-rose-400 text-xs">dropped</span>{% endif %}
+              </td>
+              <td class="px-4 py-2 text-ink-300 text-xs">{{ l.filter_reason or (l.summary[:140] + '…' if l.summary and l.summary|length > 140 else l.summary or '') }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="text-center py-12 text-ink-400">No link data yet.</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Recent jobs for this article -->
+{% if jobs %}
+<section class="bg-ink-900 border border-ink-700 rounded-lg overflow-hidden">
+  <header class="px-5 py-3 border-b border-ink-700 text-sm font-semibold text-white">Recent jobs for this article</header>
+  <div class="divide-y divide-ink-700">
+    {% for j in jobs %}
+    <details class="text-sm">
+      <summary class="flex items-center justify-between gap-2 px-5 py-3 cursor-pointer hover:bg-ink-800">
+        <span class="truncate flex-1"><span class="text-white">{{ j.kind }}</span> · <span class="text-ink-400">{{ j.label }}</span></span>
+        <span class="text-xs text-ink-400">{{ j.created_at|local }}</span>
+        {% include 'partials/status_pill.html' %}
+      </summary>
+      {% if j.log %}
+      <pre class="log px-5 py-3 bg-ink-950 border-t border-ink-700 max-h-80 overflow-y-auto scrollbar-thin text-ink-300">{{ j.log|join('\n') }}</pre>
+      {% endif %}
+      {% if j.error %}<div class="px-5 py-2 text-xs text-rose-400 border-t border-ink-700">{{ j.error }}</div>{% endif %}
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}

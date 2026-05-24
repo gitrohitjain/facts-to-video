@@ -1,0 +1,15 @@
+{# Expects: job (Job) — used both as full-page partial (for polling) and embedded #}
+<div id="active-job" class="bg-ink-900 border border-ink-700 rounded-lg overflow-hidden"
+     {% if job.status in ('queued','running') %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <header class="px-5 py-3 border-b border-ink-700 flex items-center justify-between">
+    <div>
+      <div class="text-sm font-semibold text-white">{{ job.kind }} · {{ job.label }}</div>
+      <div class="text-xs text-ink-400">job {{ job.id }} · started {{ (job.started_at or job.created_at)|local("%H:%M:%S") }}</div>
+    </div>
+    {% set j = job %}{% include 'partials/status_pill.html' %}
+  </header>
+  <pre class="log px-5 py-3 bg-ink-950 max-h-96 overflow-y-auto scrollbar-thin text-ink-300">{{ job.log|join('\n') if job.log else 'starting…' }}</pre>
+  {% if job.error %}
+    <div class="px-5 py-2 text-xs text-rose-400 border-t border-ink-700">{{ job.error }}</div>
+  {% endif %}
+</div>

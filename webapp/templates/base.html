@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}facts-to-video{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.13.5/dist/cdn.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            ink: { 950:'#08090b', 900:'#0c0e12', 800:'#13161c', 700:'#1c2029', 600:'#272d39', 500:'#3a4252', 400:'#6b7388', 300:'#a1a8bb', 200:'#cdd2df' },
+            accent: { 500:'#ff5a3c', 600:'#e9472a' },
+          },
+          fontFamily: {
+            sans: ['ui-sans-serif','system-ui','-apple-system','Segoe UI','Inter','sans-serif'],
+            mono: ['ui-monospace','SFMono-Regular','Menlo','monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { background:#08090b; }
+    .scrollbar-thin::-webkit-scrollbar { width:8px; height:8px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background:#272d39; border-radius:4px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background:transparent; }
+    .log { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; line-height:1.5; }
+  </style>
+</head>
+<body class="font-sans text-ink-200 antialiased">
+<div class="min-h-screen flex">
+  <!-- Sidebar -->
+  <aside class="w-60 shrink-0 bg-ink-900 border-r border-ink-700 flex flex-col">
+    <div class="px-5 py-5 border-b border-ink-700">
+      <a href="/" class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-md bg-gradient-to-br from-accent-500 to-accent-600 flex items-center justify-center text-white font-bold">f</div>
+        <div>
+          <div class="font-semibold text-white text-sm leading-tight">facts-to-video</div>
+          <div class="text-xs text-ink-400">pipeline console</div>
+        </div>
+      </a>
+    </div>
+    <nav class="flex-1 px-3 py-4 space-y-1">
+      {% set links = [('dashboard','/','Dashboard','M3 12l9-9 9 9M5 10v10h14V10'),
+                       ('articles','/articles','Articles','M4 6h16M4 12h16M4 18h10'),
+                       ('crawl','/crawl','Crawler','M21 21l-4.35-4.35M10 18a8 8 0 100-16 8 8 0 000 16z'),
+                       ('settings','/settings','Settings','M10.325 4.317a1 1 0 011.35 0l1.16 1.046a1 1 0 00.86.24l1.55-.31a1 1 0 011.1.55l.69 1.42a1 1 0 00.66.55l1.5.42a1 1 0 01.74 1.21l-.4 1.51a1 1 0 00.13.81l.95 1.27a1 1 0 010 1.21l-.95 1.27a1 1 0 00-.13.81l.4 1.51a1 1 0 01-.74 1.21l-1.5.42a1 1 0 00-.66.55l-.69 1.42a1 1 0 01-1.1.55l-1.55-.31a1 1 0 00-.86.24l-1.16 1.046a1 1 0 01-1.35 0l-1.16-1.046a1 1 0 00-.86-.24l-1.55.31a1 1 0 01-1.1-.55l-.69-1.42a1 1 0 00-.66-.55l-1.5-.42a1 1 0 01-.74-1.21l.4-1.51a1 1 0 00-.13-.81l-.95-1.27a1 1 0 010-1.21l.95-1.27a1 1 0 00.13-.81l-.4-1.51a1 1 0 01.74-1.21l1.5-.42a1 1 0 00.66-.55l.69-1.42a1 1 0 011.1-.55l1.55.31a1 1 0 00.86-.24l1.16-1.046z')] %}
+      {% for key, href, label, path in links %}
+        <a href="{{ href }}" class="flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors
+           {% if active_nav == key %}bg-ink-700 text-white{% else %}text-ink-300 hover:bg-ink-800 hover:text-white{% endif %}">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ path }}"/></svg>
+          {{ label }}
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="px-4 py-3 border-t border-ink-700 text-xs text-ink-400">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        OpenRouter: {{ '✓' if request.app.dependency_overrides or true else '—' }}
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="flex-1 flex flex-col min-w-0">
+    <header class="h-14 border-b border-ink-700 bg-ink-900/80 backdrop-blur px-6 flex items-center justify-between">
+      <div class="text-sm text-ink-300">{% block breadcrumbs %}{% endblock %}</div>
+      <div class="flex items-center gap-3">
+        {% block topbar %}{% endblock %}
+      </div>
+    </header>
+    <div class="flex-1 overflow-y-auto scrollbar-thin">
+      <div class="max-w-7xl mx-auto px-6 py-6">
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Crawler · facts-to-video{% endblock %}
+{% block breadcrumbs %}<a href="/" class="hover:text-white">Dashboard</a> / Crawler{% endblock %}
+{% block content %}
+
+<h1 class="text-2xl font-semibold text-white mb-1">Archive crawler</h1>
+<p class="text-sm text-ink-400 mb-6">Discover article URLs from livescience.com monthly archives and store them in <code>articles.db</code>.</p>
+
+<section class="bg-ink-900 border border-ink-700 rounded-lg p-5 mb-6">
+  <form method="post" action="/crawl/start" class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+    <div>
+      <label class="text-xs text-ink-400 uppercase tracking-wider mb-1 block">Start (YYYY-MM)</label>
+      <input name="start_ym" placeholder="2019-01" required
+             pattern="\d{4}-\d{2}"
+             class="w-full px-3 py-2 rounded-md bg-ink-800 border border-ink-700 text-sm text-white">
+    </div>
+    <div>
+      <label class="text-xs text-ink-400 uppercase tracking-wider mb-1 block">End (YYYY-MM)</label>
+      <input name="end_ym" placeholder="2019-03" required
+             pattern="\d{4}-\d{2}"
+             class="w-full px-3 py-2 rounded-md bg-ink-800 border border-ink-700 text-sm text-white">
+    </div>
+    <button class="px-4 py-2 bg-accent-500 hover:bg-accent-600 transition-colors text-white text-sm rounded-md font-medium">
+      Start crawl
+    </button>
+  </form>
+  <p class="text-xs text-ink-400 mt-3">Inclusive range. Re-running the same range inserts nothing new (unique constraint on article URL).</p>
+</section>
+
+{% if active_job %}
+  {# Render the job panel server-side on first paint so the user immediately
+     sees the actual status (running / done / failed) instead of a "Loading…"
+     placeholder. HTMX picks up live polling from there if status is running. #}
+  {% set job = active_job %}{% include "partials/job_panel.html" %}
+{% elif request.query_params.get('job') %}
+  <div class="rounded-md border border-ink-700 bg-ink-900 p-4 text-sm text-ink-400">
+    Job <code>{{ request.query_params.get('job') }}</code> not found
+    (likely from a previous server session). Submit a new crawl above.
+  </div>
+{% endif %}
+
+<section class="mt-6 bg-ink-900 border border-ink-700 rounded-lg overflow-hidden">
+  <header class="px-5 py-3 border-b border-ink-700 text-sm font-semibold text-white">Recent crawls</header>
+  <div class="divide-y divide-ink-700">
+    {% for j in recent_jobs %}
+    <details class="text-sm">
+      <summary class="flex items-center justify-between gap-2 px-5 py-3 cursor-pointer hover:bg-ink-800">
+        <span class="text-white">{{ j.label }}</span>
+        <span class="text-xs text-ink-400">{{ j.created_at|local }}</span>
+        {% include 'partials/status_pill.html' %}
+      </summary>
+      {% if j.log %}<pre class="log px-5 py-3 bg-ink-950 max-h-80 overflow-y-auto scrollbar-thin text-ink-300">{{ j.log|join('\n') }}</pre>{% endif %}
+    </details>
+    {% else %}
+    <div class="px-5 py-8 text-center text-sm text-ink-400">No crawls yet.</div>
+    {% endfor %}
+  </div>
+</section>
+
+{% endblock %}
